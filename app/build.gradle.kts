@@ -373,9 +373,34 @@ val declareAudioDependency by tasks.registering {
             return if (missing.isEmpty()) line else "$line, ${missing.joinToString(", ")}"
         }
 
+        // Names that differ between Debian and Ubuntu, given as either-or.
+        //
+        // The packager names each library by asking this machine which
+        // package holds it, so the list says whatever this distribution calls
+        // things. Ubuntu's JPEG library is libjpeg-turbo8 and Debian's is
+        // libjpeg62-turbo, and a name the other side has never heard of stops
+        // the install there with "held broken packages". Libraries rebuilt for
+        // the 2038 clock carry a t64 suffix on Debian 13 and Ubuntu 24.04 and
+        // later, and none on Debian 12 or Ubuntu 22.04. Either name of each
+        // pair satisfies apt, so the package installs on all of them.
+        fun portable(entry: String): String {
+            val name = entry.substringBefore(' ').substringBefore('(').trim()
+            if ('|' in entry || name.isEmpty()) return entry
+            val other = when {
+                name == "libjpeg-turbo8" -> "libjpeg62-turbo"
+                name == "libjpeg62-turbo" -> "libjpeg-turbo8"
+                name.endsWith("t64") -> name.removeSuffix("t64")
+                else -> return entry
+            }
+            return "$entry | $other"
+        }
+
         val lines = control.readLines().toMutableList()
         val depends = lines.indexOfFirst { it.startsWith("Depends:") }
-        if (depends >= 0) lines[depends] = addTo(lines[depends], needed)
+        if (depends >= 0) {
+            val entries = lines[depends].substringAfter(":").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            lines[depends] = addTo("Depends: " + entries.joinToString(", ") { portable(it) }, needed)
+        }
         val recommends = lines.indexOfFirst { it.startsWith("Recommends:") }
         if (recommends >= 0) {
             lines[recommends] = addTo(lines[recommends], helpful)

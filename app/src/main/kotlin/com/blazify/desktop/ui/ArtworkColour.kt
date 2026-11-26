@@ -8,9 +8,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import java.awt.image.BufferedImage
 import java.net.URI
-import javax.imageio.ImageIO
 
 /**
  * Blazify Project (C) 2026
@@ -89,7 +90,14 @@ object ArtworkColour {
         connection.setRequestProperty("User-Agent", AGENT)
         connection.connectTimeout = 8000
         connection.readTimeout = 8000
-        val image = connection.getInputStream().use { ImageIO.read(it) } ?: return null
+        // Decoded by the same library that draws the window rather than by
+        // Java's own image reader, whose JPEG half is linked against Ubuntu's
+        // name for the JPEG library and does not load on Debian or Fedora. It
+        // reads WebP covers too, which Java's reader never could.
+        val bytes = connection.getInputStream().use { it.readBytes() }
+        val image = runCatching {
+            org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap().toAwtImage()
+        }.getOrNull() ?: return null
         val small = scaled(image, 48)
 
         var bestScore = 0f
