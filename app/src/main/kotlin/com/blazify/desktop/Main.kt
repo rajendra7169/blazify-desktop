@@ -26,6 +26,7 @@ import com.blazify.desktop.ui.TitleBar
 import com.blazify.desktop.ui.AppShell
 import com.blazify.desktop.ui.Blaze
 import com.blazify.desktop.ui.BlazifyTheme
+import com.blazify.desktop.ui.DesktopScale
 import com.blazify.desktop.ui.blazifyMark
 import com.blazify.desktop.ui.MiniPlayer
 import com.blazify.desktop.ui.ThemeState
@@ -68,7 +69,7 @@ private fun run() = application {
         // What it goes back to when it stops being maximised: wide enough for
         // the rail, the content and the queue panel side by side, which is the
         // layout the whole app is built around.
-        size = DpSize(1180.dp, 760.dp),
+        size = DesktopScale.size(DpSize(1180.dp, 760.dp)),
     )
 
     // Closing the window ends the application.
@@ -86,7 +87,7 @@ private fun run() = application {
     val mini = WindowMode.mini
 
     val miniState = rememberWindowState(
-        size = DpSize(430.dp, 118.dp),
+        size = DesktopScale.size(DpSize(430.dp, 118.dp)),
         position = WindowPosition.Aligned(Alignment.BottomEnd),
     )
 
@@ -107,8 +108,10 @@ private fun run() = application {
         ) {
             val dark = ThemeState.isDark()
             LaunchedEffect(dark) { TitleBar.follow(window, dark) }
-            BlazifyTheme(dark = dark) {
-                MiniPlayer(onExpand = WindowMode::full)
+            DesktopScale.Apply {
+                BlazifyTheme(dark = dark) {
+                    MiniPlayer(onExpand = WindowMode::full)
+                }
             }
         }
     }
@@ -132,10 +135,13 @@ private fun run() = application {
         // work wherever you happen to be looking.
         onKeyEvent = { Shortcuts.handle(it, typing = Typing.active) },
     ) {
-        window.minimumSize = java.awt.Dimension(940, 600)
+        window.minimumSize = java.awt.Dimension(DesktopScale.pixels(940), DesktopScale.pixels(600))
 
         val dark = ThemeState.isDark()
         LaunchedEffect(dark) { TitleBar.follow(window, dark) }
-        BlazifyTheme(dark = dark) { AppShell() }
+        // At 150% and the like, drawn at that size rather than at 100%.
+        DesktopScale.Apply {
+            BlazifyTheme(dark = dark) { AppShell() }
+        }
     }
 }

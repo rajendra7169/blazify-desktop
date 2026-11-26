@@ -170,6 +170,11 @@ chmod +x Blazify-1.0.5-x86_64.AppImage
 ./Blazify-1.0.5-x86_64.AppImage
 ```
 
+On KDE Plasma with a fractional display scale such as 150%, Blazify reads the
+scale from the desktop and draws itself at that size. To choose a size by hand
+on any desktop, start it with `BLAZIFY_SCALE=1.5` (or `150%`); `BLAZIFY_SCALE=off`
+leaves the size as Java draws it.
+
 ### Windows
 
 Run the installer. It offers a folder, adds a Start menu entry and a desktop
