@@ -828,7 +828,7 @@ object PlayerState {
         LyricsSource.warm(queue.getOrNull(index + 2))
         Scrobbler.began(track)
         if (!AudioEngine.available()) {
-            failure = "Audio support is missing — install VLC and restart Blazify"
+            failure = AudioEngine.missingAdvice()
             return
         }
         // Some things arrive knowing where their audio is. A feed says so

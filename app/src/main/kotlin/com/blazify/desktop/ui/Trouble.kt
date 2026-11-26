@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
@@ -136,11 +137,11 @@ fun PlaybackNotice(message: String, onDismiss: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(16.dp), tint = Blaze.Amber)
-        Text(
-            message,
-            color = Blz.ink, fontSize = 12.5.sp, lineHeight = 17.sp,
-            modifier = Modifier.weight(1f),
-        )
+        // Selectable, because some of these carry a command to copy into a
+        // terminal, and retyping one by eye is where a typo gets in.
+        SelectionContainer(Modifier.weight(1f)) {
+            Text(message, color = Blz.ink, fontSize = 12.5.sp, lineHeight = 17.sp)
+        }
         Icon(
             Icons.Rounded.Close, "Dismiss",
             Modifier

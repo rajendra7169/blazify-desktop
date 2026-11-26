@@ -163,7 +163,8 @@ a browser session, and there's a third that needs nothing at all.
 > what it depends on.
 
 The AppImage asks for nothing at all — the audio library and its decoders travel
-inside it, so it plays on a machine that has never heard of VLC:
+inside it, so it plays on a machine that has never heard of VLC. Where VLC is
+installed, Blazify uses that copy instead:
 
 ```bash
 chmod +x Blazify-1.0.5-x86_64.AppImage
@@ -252,6 +253,7 @@ Needs JDK 21. Everything else the wrapper fetches.
 ./gradlew :app:run                  # run it from source
 ./gradlew :app:createDistributable  # a self-contained folder you can run
 ./gradlew :app:packageDeb           # .deb   (build on Linux)
+packaging/linux/build-appimage.sh   # .AppImage, after createDistributable (needs docker or podman)
 ./gradlew :app:packageExe           # .exe   (build on Windows)
 ./gradlew :app:packageMsi           # .msi   (build on Windows)
 ```
@@ -265,8 +267,11 @@ git tag v1.0.2 && git push --tags
 ```
 
 The first Windows package also fetches the audio library once (about 78 MB) and
-keeps the part a music player uses. Linux declares a dependency instead, so a
-shared copy is used and nothing is bundled.
+keeps the part a music player uses. The .deb declares a dependency instead, so a
+shared copy is used and nothing is bundled. The AppImage gathers the library and
+the libraries it needs inside a Debian 12 container, so the copy it carries
+loads on older distributions as well as newer ones, and keeps it in
+`~/.cache/blazify-build` for the next build.
 
 ### Layout
 

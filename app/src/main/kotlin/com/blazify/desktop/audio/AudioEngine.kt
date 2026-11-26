@@ -173,35 +173,132 @@ object AudioEngine {
             // can only be told when it starts.
             options += "--no-audio-time-stretch"
         }
+        options += trustOptions()
         return options.toTypedArray()
     }
 
     /**
      * Point the player at the copy that travels with the application.
      *
-     * Only Windows carries one — a Linux package declares a dependency and the
-     * package manager puts a shared copy where it belongs, which is both
-     * smaller and more correct. Windows has no such mechanism, so the library
-     * ships inside the application and is found here.
+     * The Windows install and the AppImage carry one. The .deb declares a
+     * dependency instead and the package manager puts a shared copy where it
+     * belongs, which is both smaller and more correct. Windows has no such
+     * mechanism, and an AppImage is the file people reach for on a machine
+     * nobody has prepared, so there the library ships inside and is found here.
      *
-     * Silent when there's nothing bundled: running from source, or on a system
-     * that has its own, the ordinary search finds it.
+     * Silent when there's nothing bundled: running from source, or from the
+     * .deb, the ordinary search finds the machine's own.
      */
     private fun useBundledLibrary() {
         runCatching {
-            val root = System.getProperty("compose.application.resources.dir") ?: return
-            val folder = java.io.File(root, "vlc")
-            if (!java.io.File(folder, "libvlc.dll").exists()) return
+            if (System.getProperty("os.name").orEmpty().startsWith("Windows")) useWindowsCopy() else useLinuxCopy()
+        }
+    }
 
-            com.sun.jna.NativeLibrary.addSearchPath("libvlc", folder.absolutePath)
-            System.setProperty("jna.library.path", folder.absolutePath)
+    private fun useWindowsCopy() {
+        val root = System.getProperty("compose.application.resources.dir") ?: return
+        val folder = java.io.File(root, "vlc")
+        if (!java.io.File(folder, "libvlc.dll").exists()) return
 
-            // The decoders sit in a folder beside the library, and the library
-            // is told where by the environment rather than by an argument.
-            com.sun.jna.platform.win32.Kernel32.INSTANCE.SetEnvironmentVariable(
-                "VLC_PLUGIN_PATH",
-                java.io.File(folder, "plugins").absolutePath,
-            )
+        com.sun.jna.NativeLibrary.addSearchPath("libvlc", folder.absolutePath)
+        System.setProperty("jna.library.path", folder.absolutePath)
+
+        // The decoders sit in a folder beside the library, and the library
+        // is told where by the environment rather than by an argument.
+        com.sun.jna.platform.win32.Kernel32.INSTANCE.SetEnvironmentVariable(
+            "VLC_PLUGIN_PATH",
+            java.io.File(folder, "plugins").absolutePath,
+        )
+    }
+
+    /**
+     * The AppImage's copy, used when the machine has none of its own.
+     *
+     * A copy the machine installed was built for that machine, gets its
+     * updates, and is what has always played here, so it wins whenever it is
+     * there. Only one copy can be loaded per run — once the library is open it
+     * stays open — so the choice is made before anything is loaded, by looking
+     * where the player library would look. BLAZIFY_VLC=bundled picks the
+     * travelling copy anyway, for checking it on a machine that has both.
+     */
+    private fun useLinuxCopy() {
+        // Set by the AppImage's launcher, and only there.
+        val folder = System.getenv("BLAZIFY_AUDIO_DIR")?.let { java.io.File(it) } ?: return
+        if (!java.io.File(folder, "libvlc.so.5").exists()) return
+        val forced = System.getenv("BLAZIFY_VLC").equals("bundled", ignoreCase = true)
+        if (!forced && machineHasLibrary()) return
+
+        com.sun.jna.NativeLibrary.addSearchPath("vlc", folder.absolutePath)
+        System.setProperty("jna.library.path", folder.absolutePath)
+        uk.co.caprica.vlcj.binding.lib.LibC.INSTANCE.setenv(
+            "VLC_PLUGIN_PATH",
+            java.io.File(folder, "plugins").absolutePath,
+            1,
+        )
+        usingBundledCopy = true
+    }
+
+    /** The folders the player library searches on Linux, in its own order. */
+    private fun machineHasLibrary(): Boolean {
+        val library = Regex("""libvlc\.so(?:\.\d+)*""")
+        val core = Regex("""libvlccore\.so(?:\.\d+)*""")
+        return listOf(
+            "/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/local/lib64",
+            "/usr/lib", "/usr/local/lib",
+        ).any { dir ->
+            val names = java.io.File(dir).list().orEmpty()
+            names.any(library::matches) && names.any(core::matches)
+        }
+    }
+
+    @Volatile private var usingBundledCopy = false
+
+    /**
+     * Where the travelling copy should look for the certificates that make a
+     * secure link trustworthy, for every player that opens one.
+     *
+     * It was built expecting them in one file, where most distributions keep
+     * them. Where that file is missing it is pointed at the folder the machine
+     * keeps them in instead, so streams open rather than being refused as
+     * untrusted. Nothing changes for the machine's own copy, which already
+     * knows its way around.
+     */
+    internal fun trustOptions(): List<String> {
+        if (!usingBundledCopy) return emptyList()
+        if (java.io.File("/etc/ssl/certs/ca-certificates.crt").exists()) return emptyList()
+        val folder = listOf("/etc/ssl/certs", "/etc/pki/tls/certs", "/etc/pki/ca-trust/extracted/pem")
+            .firstOrNull { java.io.File(it).isDirectory } ?: return emptyList()
+        return listOf("--gnutls-dir-trust=$folder")
+    }
+
+    /**
+     * What to tell someone whose machine has no audio library at all, with the
+     * one command that installs it on their kind of system.
+     *
+     * Only reachable from the .deb with its dependency removed, a plain folder
+     * copy, or an AppImage whose own copy would not load. Windows always carries
+     * its own, so there the answer is to install again.
+     */
+    fun missingAdvice(): String {
+        if (System.getProperty("os.name").orEmpty().startsWith("Windows")) {
+            return "Audio support is missing. Reinstall Blazify to put it back"
+        }
+        val release = runCatching { java.io.File("/etc/os-release").readLines() }.getOrDefault(emptyList())
+        fun field(name: String) = release.firstOrNull { it.startsWith("$name=") }
+            ?.substringAfter('=')?.trim('"')?.lowercase().orEmpty()
+        val kinds = (field("ID") + " " + field("ID_LIKE")).split(' ').filter { it.isNotBlank() }
+        val command = when {
+            kinds.any { it in setOf("fedora", "rhel", "centos") } ->
+                "sudo dnf install vlc (with RPM Fusion enabled for every format)"
+            kinds.any { it in setOf("arch", "manjaro", "endeavouros") } -> "sudo pacman -S vlc"
+            kinds.any { it.startsWith("opensuse") || it == "suse" } -> "sudo zypper install vlc"
+            kinds.any { it in setOf("debian", "ubuntu", "linuxmint", "pop") } -> "sudo apt install vlc"
+            else -> null
+        }
+        return if (command != null) {
+            "Audio support is missing. Install VLC with: $command, then restart Blazify"
+        } else {
+            "Audio support is missing. Install VLC from your distribution's software centre, then restart Blazify"
         }
     }
 

@@ -255,6 +255,7 @@ object VideoEngine {
                 // whole picture comes along.
                 "--no-avcodec-dr",
                 "--no-avcodec-corrupted",
+                *AudioEngine.trustOptions().toTypedArray(),
             )
             val p = made.mediaPlayers().newEmbeddedMediaPlayer()
             p.videoSurface().set(made.videoSurfaces().newVideoSurface(Format, Frames, true))
