@@ -110,6 +110,8 @@ fun AboutSection(
                 color = Blz.muted, fontSize = 13.sp, lineHeight = 21.sp,
             )
 
+            MoreApps()
+
             Wide("Buy me a coffee", Icons.Rounded.Coffee) { coffee = true }
 
             Text(
@@ -170,6 +172,52 @@ private fun CoffeeDialog(onDismiss: () -> Unit) {
                 }
             }
             Wide("Close", null, onClick = onDismiss)
+        }
+    }
+}
+
+/** The other apps I make, each opening its repository. */
+private class OtherApp(val name: String, val line: String, val icon: String, val url: String)
+
+private val otherApps = listOf(
+    OtherApp("Blazix", "Videos with no ads, offline and in a popup", "apps/blazix.png", "https://github.com/rajendra7169/blazix"),
+    OtherApp("Blazbuds", "Control your wireless earbuds", "apps/blazbuds.png", "https://github.com/rajendra7169/blazbuds"),
+    OtherApp("Fitevo", "Fitness, food and workouts with AI", "apps/fitevo.png", "https://github.com/rajendra7169/fitevo"),
+)
+
+@Composable
+private fun MoreApps() {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("More apps by me", color = Blz.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            otherApps.forEach { app -> AppTile(app, Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun AppTile(app: OtherApp, modifier: Modifier = Modifier) {
+    val (source, hovered) = rememberHovered()
+    // Small pictures, read once; the corners are part of the picture.
+    val picture = remember(app.icon) {
+        runCatching { useResource(app.icon) { loadImageBitmap(it) } }.getOrNull()
+    }
+    Row(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Blz.surfaceHigh)
+            .hoverBackground(Blz.hover, hovered, source)
+            .clickable { Browse.open(app.url) }
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (picture != null) {
+            Image(picture, app.name, Modifier.size(40.dp), contentScale = ContentScale.Fit)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(app.name, color = Blz.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(app.line, color = Blz.muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2)
         }
     }
 }
